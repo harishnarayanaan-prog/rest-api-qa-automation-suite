@@ -39,12 +39,14 @@ def create_token(
     role: str,
     cfg: SutConfig,
     ttl_seconds: int | None = None,
+    token_version: int = 0,
 ) -> str:
     now = datetime.now(UTC)
     exp = now + timedelta(seconds=ttl_seconds if ttl_seconds is not None else cfg.token_ttl_seconds)
     payload = {
         "sub": str(user_id),
         "role": role,
+        "ver": token_version,
         "iat": int(now.timestamp()),
         "exp": int(exp.timestamp()),
     }

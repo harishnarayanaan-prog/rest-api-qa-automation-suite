@@ -11,6 +11,7 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, s
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from pydantic import ValidationError
 
 from sut.config import SutConfig
 from sut.db import SutDatabase
@@ -18,6 +19,7 @@ from sut.schemas import (
     LoginRequest,
     OrderCreate,
     OrderOut,
+    PasswordChangeRequest,
     ProductCreate,
     ProductOut,
     ProductUpdate,
@@ -83,6 +85,8 @@ def create_sut_app(config: SutConfig | None = None) -> FastAPI:
             row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
         if row is None:
             raise HTTPException(status_code=401, detail="User not found")
+        if "D16" not in cfg.defects and int(payload.get("ver", 0)) != int(row["token_version"]):
+            raise HTTPException(status_code=401, detail="Token invalidated")
         return dict(row)
 
     def require_admin(user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
@@ -118,7 +122,7 @@ def create_sut_app(config: SutConfig | None = None) -> FastAPI:
         if "D07" in cfg.defects and "role" in extra:
             assigned_role = str(extra["role"])
 
-        email = body.email.strip().lower()
+        email = body.email.strip() if "D15" in cfg.defects else body.email.strip().lower()
         pw_hash = hash_password(body.password)
         now = _utcnow_iso()
         with db.connect() as conn:
@@ -133,7 +137,9 @@ def create_sut_app(config: SutConfig | None = None) -> FastAPI:
             user_id = cur.lastrowid
             row = dict(conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone())
 
-        token = create_token(user_id, assigned_role, cfg)
+        token = create_token(
+            user_id, assigned_role, cfg, token_version=int(row["token_version"])
+        )
         user_payload: dict[str, Any] = {
             "id": row["id"],
             "email": row["email"],
@@ -157,7 +163,7 @@ def create_sut_app(config: SutConfig | None = None) -> FastAPI:
             raise HTTPException(status_code=401, detail="Invalid email or password")
 
         user = dict(row)
-        token = create_token(user["id"], user["role"], cfg)
+        token = create_token(user["id"], user["role"], cfg, token_version=int(user["token_version"]))
         user_payload: dict[str, Any] = {
             "id": user["id"],
             "email": user["email"],
@@ -168,6 +174,21 @@ def create_sut_app(config: SutConfig | None = None) -> FastAPI:
         if "D08" in cfg.defects:
             user_payload["password_hash"] = user["password_hash"]
         return TokenOut(access_token=token, user=user_payload)
+
+    @app.post("/auth/change-password")
+    def change_password(
+        body: PasswordChangeRequest,
+        user: dict[str, Any] = Depends(get_current_user),
+    ) -> dict[str, Any]:
+        if not verify_password(body.current_password, user["password_hash"]):
+            raise HTTPException(status_code=401, detail="Current password is incorrect")
+        new_hash = hash_password(body.new_password)
+        with db.connect() as conn:
+            conn.execute(
+                "UPDATE users SET password_hash = ?, token_version = token_version + 1 WHERE id = ?",
+                (new_hash, user["id"]),
+            )
+        return {"changed": True}
 
     @app.get("/auth/me")
     def me(user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
@@ -203,7 +224,9 @@ def create_sut_app(config: SutConfig | None = None) -> FastAPI:
                 query += " WHERE LOWER(category) = LOWER(?)"
                 params.append(category.strip())
 
-        if "D10" in cfg.defects:
+        if "D14" in cfg.defects:
+            query += f" ORDER BY category ASC, ((id * 7 + {int(page)} * 3) % 11) ASC"
+        elif "D10" in cfg.defects:
             query += " ORDER BY id DESC"
         elif sort == "price_desc":
             query += " ORDER BY price_cents DESC, id ASC"
@@ -248,6 +271,39 @@ def create_sut_app(config: SutConfig | None = None) -> FastAPI:
             name = body.name.strip() if body.name is not None else row["name"]
             price = body.price_cents if body.price_cents is not None else row["price_cents"]
             stock = body.stock if body.stock is not None else row["stock"]
+            conn.execute(
+                "UPDATE products SET name = ?, price_cents = ?, stock = ? WHERE id = ?",
+                (name, price, stock, product_id),
+            )
+            updated = conn.execute("SELECT * FROM products WHERE id = ?", (product_id,)).fetchone()
+        return ProductOut(**dict(updated))
+
+    @app.patch("/products/{product_id}", response_model=ProductOut)
+    async def patch_product(
+        product_id: int,
+        request: Request,
+        _admin: dict[str, Any] = Depends(require_admin),
+    ) -> ProductOut:
+        raw_body = await request.json()
+        if "D13" in cfg.defects:
+            payload = raw_body if isinstance(raw_body, dict) else {}
+        else:
+            try:
+                parsed = ProductUpdate.model_validate(raw_body)
+            except ValidationError as exc:
+                raise HTTPException(status_code=422, detail=exc.errors()) from exc
+            payload = parsed.model_dump(exclude_unset=True)
+        with db.connect() as conn:
+            row = conn.execute("SELECT * FROM products WHERE id = ?", (product_id,)).fetchone()
+            if row is None:
+                raise HTTPException(status_code=404, detail="Product not found")
+            name = (
+                str(payload["name"]).strip()
+                if payload.get("name") is not None
+                else row["name"]
+            )
+            price = payload["price_cents"] if payload.get("price_cents") is not None else row["price_cents"]
+            stock = payload["stock"] if payload.get("stock") is not None else row["stock"]
             conn.execute(
                 "UPDATE products SET name = ?, price_cents = ?, stock = ? WHERE id = ?",
                 (name, price, stock, product_id),

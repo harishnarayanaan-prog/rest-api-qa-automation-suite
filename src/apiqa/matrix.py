@@ -10,7 +10,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
 
-DEFECT_IDS = [f"D{i:02d}" for i in range(1, 13)]
+DEFECT_IDS = [f"D{i:02d}" for i in range(1, 17)]
 
 
 def _parse_junit_failures(junit_path: Path) -> tuple[int, int, list[str]]:
