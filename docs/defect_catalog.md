@@ -1,6 +1,8 @@
-# Defect Catalog (`D01`–`D12`)
+# Defect Catalog (`D01`–`D16`)
 
 Each defect is toggled independently via `SUT_DEFECTS=Dxx` (comma-separated). **Disclaimer:** `sut` is a synthetic demo API created strictly for QA verification.
+
+> **Self-Check Limitation:** Both the seeded defects (`D01`–`D16`) and the `apiqa` test suite have the same author, so the detection matrix is a self-check rather than independent validation.
 
 | ID | Description | Expected Symptom | OWASP / QA Category |
 |---|---|---|---|
@@ -16,3 +18,7 @@ Each defect is toggled independently via `SUT_DEFECTS=Dxx` (comma-separated). **
 | `D10` | Filter & sort defect | `GET /products` uses case-sensitive search and descending sort instead of ascending | Functional / Query Logic |
 | `D11` | Stack trace leaked in error response | Internal error handler returns raw `traceback.format_exc()` in 500 JSON response | Security Misconfiguration / Information Disclosure |
 | `D12` | No rate limit on login | `POST /auth/login` bypasses per-email rate limiter, never returning `429` | OWASP API4:2023 Unrestricted Resource Consumption |
+| `D13` | `PATCH` skips validation | `PATCH /products/{id}` applies raw JSON without Pydantic bounds/extra-field validation | Input Validation / API8:2023 |
+| `D14` | Unstable pagination ordering | `GET /products` orders non-deterministically across pages so items repeat or vanish | Functional / Pagination Determinism |
+| `D15` | Case-sensitive email uniqueness | `POST /auth/register` treats `Alice@Example.com` and `alice@example.com` as distinct accounts | Auth / Business Logic |
+| `D16` | Token valid after password change | `POST /auth/change-password` does not invalidate previously issued JWTs | OWASP API2:2023 Session Invalidation |

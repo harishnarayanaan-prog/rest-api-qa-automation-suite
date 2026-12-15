@@ -17,3 +17,26 @@ Automated execution of the `apiqa` pytest suite against the **CLEAN** demo SUT a
 | `D10` | Yes | 2 | `tests.test_functional_and_concurrency::test_pagination_exact_slices`, `tests.test_functional_and_concurrency::test_filtering_case_insensitive_and_sort_order` |
 | `D11` | Yes | 1 | `tests.test_auth_and_security::test_error_response_never_leaks_stack_trace` |
 | `D12` | Yes | 1 | `tests.test_auth_and_security::test_login_rate_limit_triggers_429` |
+| `D13` | Yes (post-followup) | 3 | `tests.test_blind_defects_followup::test_patch_product_enforces_validation[negative_price]`, `[negative_stock]`, `[extra_field]` |
+| `D14` | Yes (blind + post-followup) | 2 | `tests.test_functional_and_concurrency::test_filtering_case_insensitive_and_sort_order`, `tests.test_blind_defects_followup::test_pagination_ordering_stable_no_repeats_or_vanishing` |
+| `D15` | Yes (post-followup) | 1 | `tests.test_blind_defects_followup::test_email_uniqueness_is_case_insensitive` |
+| `D16` | Yes (post-followup) | 1 | `tests.test_blind_defects_followup::test_token_invalidated_after_password_change` |
+
+## Stability Verification
+- **3x Full Matrix (`D01`–`D12`):** Executed `python -m apiqa.matrix` 3 times in fresh processes; all 3 runs produced **identical** detection outcomes and failure counts (`matrix_3x_identical: True`).
+- **`D06` Concurrency Race (`test_concurrent_order_creation_never_oversells_stock`):**
+  - `SUT_DEFECTS=D06`: **20 / 20** detected (`100%`).
+  - `CLEAN`: **0 / 20** flakes (`0%`).
+
+## Blind Round (`tests/` Frozen at Commit `298b3fc74aeaa95fd34ac481cddeaa3b5a27195b`)
+- **Frozen `tests/` SHA-256s:** `conftest.py` (`257300F8...`), `test_auth_and_security.py` (`F61EC9C8...`), `test_functional_and_concurrency.py` (`F4A0CE6F...`), `test_live_smoke.py` (`C839F0A1...`), `test_validation_and_contract.py` (`DB2AD894...`).
+- **Blind-Round Result (before adding `test_blind_defects_followup.py`):** **1 / 4 detected**
+  - `D13` (`PATCH` skips validation): **MISSED** (0 failures; suite had no `PATCH` tests)
+  - `D14` (unstable pagination ordering): **DETECTED** (`test_filtering_case_insensitive_and_sort_order`)
+  - `D15` (case-sensitive email uniqueness): **MISSED** (0 failures)
+  - `D16` (token valid after password change): **MISSED** (0 failures)
+- **Post-Followup Result:** After adding `tests/test_blind_defects_followup.py`, `CLEAN` passes (`115 passed, 1 skipped`) and `D13`–`D16` are all detected.
+
+## Limitations & CI Status
+- **Self-Check Limitation:** Both the seeded defects (`D01`–`D16`) and the `apiqa` test suite have the same author, so the detection matrix is a self-check, not independent validation.
+- **CI Status (`Not verified`):** `gh auth status` token scopes are `'gist', 'read:org', 'repo'` (missing `"workflow"` scope), so `docs/ci/ci.yml` was not moved to `.github/workflows/ci.yml`.
