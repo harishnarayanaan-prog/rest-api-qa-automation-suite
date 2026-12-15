@@ -314,11 +314,13 @@ def create_sut_app(config: SutConfig | None = None) -> FastAPI:
     @app.delete("/products/{product_id}")
     def delete_product(
         product_id: int,
+        request: Request,
         creds: HTTPAuthorizationCredentials | None = Depends(_bearer),
     ) -> dict[str, Any]:
         if "D03" not in cfg.defects:
             user = get_current_user(creds)
-            require_admin(user)
+            if not ("D20" in cfg.defects and request.headers.get("x-http-method-override")):
+                require_admin(user)
         with db.connect() as conn:
             row = conn.execute("SELECT id FROM products WHERE id = ?", (product_id,)).fetchone()
             if row is None:
@@ -354,7 +356,11 @@ def create_sut_app(config: SutConfig | None = None) -> FastAPI:
                 conn.execute(
                     "UPDATE products SET stock = ? WHERE id = ?", (new_stock, body.product_id)
                 )
-                total = prod["price_cents"] * body.quantity
+                total = (
+                int((prod["price_cents"] / 100.0) * body.quantity * 100)
+                if "D19" in cfg.defects
+                else prod["price_cents"] * body.quantity
+            )
                 cur = conn.execute(
                     "INSERT INTO orders (user_id, product_id, quantity, total_cents, status, created_at) "
                     "VALUES (?, ?, ?, ?, 'confirmed', ?)",
@@ -377,7 +383,11 @@ def create_sut_app(config: SutConfig | None = None) -> FastAPI:
                 "UPDATE products SET stock = stock - ? WHERE id = ?",
                 (body.quantity, body.product_id),
             )
-            total = prod["price_cents"] * body.quantity
+            total = (
+                int((prod["price_cents"] / 100.0) * body.quantity * 100)
+                if "D19" in cfg.defects
+                else prod["price_cents"] * body.quantity
+            )
             cur = conn.execute(
                 "INSERT INTO orders (user_id, product_id, quantity, total_cents, status, created_at) "
                 "VALUES (?, ?, ?, ?, 'confirmed', ?)",
@@ -402,12 +412,24 @@ def create_sut_app(config: SutConfig | None = None) -> FastAPI:
         query = "SELECT * FROM orders WHERE user_id = ?"
         params: list[Any] = [user["id"]]
         if status_filter is not None:
-            if "D10" in cfg.defects:
-                query += " AND status = ?"
-                params.append(status_filter)
+            cleaned_status = status_filter.strip().lower()
+            if "D18" in cfg.defects:
+                if cleaned_status in {"confirmed", "cancelled"}:
+                    query += " AND LOWER(status) = LOWER(?)"
+                    params.append(cleaned_status)
+                # D18: invalid status silently ignored -> returns everything
             else:
-                query += " AND LOWER(status) = LOWER(?)"
-                params.append(status_filter.strip())
+                if cleaned_status not in {"confirmed", "cancelled"}:
+                    raise HTTPException(
+                        status_code=422,
+                        detail="Invalid status filter; expected 'confirmed' or 'cancelled'",
+                    )
+                if "D10" in cfg.defects:
+                    query += " AND status = ?"
+                    params.append(status_filter)
+                else:
+                    query += " AND LOWER(status) = LOWER(?)"
+                    params.append(cleaned_status)
 
         query += " ORDER BY id ASC LIMIT ? OFFSET ?"
         params.extend([limit, offset])
@@ -437,10 +459,11 @@ def create_sut_app(config: SutConfig | None = None) -> FastAPI:
             if row["status"] == "cancelled":
                 return OrderOut(**dict(row))
             conn.execute("UPDATE orders SET status = 'cancelled' WHERE id = ?", (order_id,))
-            conn.execute(
-                "UPDATE products SET stock = stock + ? WHERE id = ?",
-                (row["quantity"], row["product_id"]),
-            )
+            if "D17" not in cfg.defects:
+                conn.execute(
+                    "UPDATE products SET stock = stock + ? WHERE id = ?",
+                    (row["quantity"], row["product_id"]),
+                )
             updated = conn.execute("SELECT * FROM orders WHERE id = ?", (order_id,)).fetchone()
         return OrderOut(**dict(updated))
 
