@@ -92,3 +92,54 @@ def test_token_invalidated_after_password_change(client) -> None:
         "GET", "/auth/me", headers={"Authorization": f"Bearer {old_token}"}
     )
     assert me_old.status_code == 401
+
+
+def test_orders_invalid_status_filter_rejected(client, user_a: dict) -> None:
+    """D18: GET /orders?status=invalid must return 422 rather than silently returning all orders."""
+    resp = client.request(
+        "GET",
+        "/orders?status=not_a_real_status",
+        headers={"Authorization": f"Bearer {user_a['access_token']}"},
+    )
+    assert resp.status_code == 422, f"Expected 422, got {resp.status_code}: {resp.text}"
+
+
+def test_order_total_exact_integer_cents_no_float_drift(
+    client, admin_token: str, user_a: dict, builder
+) -> None:
+    """D19: Order total_cents must equal exact integer price_cents * quantity without float drift."""
+    prod = client.request(
+        "POST",
+        "/products",
+        headers={"Authorization": f"Bearer {admin_token}"},
+        json=builder.product_payload(name="FloatTrap", price_cents=113, stock=10),
+    ).json()
+    order = client.request(
+        "POST",
+        "/orders",
+        headers={"Authorization": f"Bearer {user_a['access_token']}"},
+        json={"product_id": prod["id"], "quantity": 3},
+    )
+    assert order.status_code == 201
+    assert order.json()["total_cents"] == 339
+
+
+def test_method_override_header_cannot_bypass_admin_authz(
+    client, admin_token: str, user_a: dict, builder
+) -> None:
+    """D20: X-HTTP-Method-Override header must never bypass admin role authorization on DELETE."""
+    prod = client.request(
+        "POST",
+        "/products",
+        headers={"Authorization": f"Bearer {admin_token}"},
+        json=builder.product_payload(name="ProtectedItem", price_cents=500, stock=5),
+    ).json()
+    resp = client.request(
+        "DELETE",
+        f"/products/{prod['id']}",
+        headers={
+            "Authorization": f"Bearer {user_a['access_token']}",
+            "X-HTTP-Method-Override": "GET",
+        },
+    )
+    assert resp.status_code == 403, f"Expected 403, got {resp.status_code}: {resp.text}"

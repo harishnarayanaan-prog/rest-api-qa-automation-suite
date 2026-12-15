@@ -1,8 +1,8 @@
-# Defect Catalog (`D01`–`D16`)
+# Defect Catalog (`D01`–`D20`)
 
 Each defect is toggled independently via `SUT_DEFECTS=Dxx` (comma-separated). **Disclaimer:** `sut` is a synthetic demo API created strictly for QA verification.
 
-> **Self-Check Limitation:** Both the seeded defects (`D01`–`D16`) and the `apiqa` test suite have the same author, so the detection matrix is a self-check rather than independent validation.
+> **Self-Check Limitation:** Both the seeded defects (`D01`–`D20`) and the `apiqa` test suite have the same author, so the detection matrix is a self-check rather than independent validation.
 
 | ID | Description | Expected Symptom | OWASP / QA Category |
 |---|---|---|---|
@@ -22,3 +22,7 @@ Each defect is toggled independently via `SUT_DEFECTS=Dxx` (comma-separated). **
 | `D14` | Unstable pagination ordering | `GET /products` orders non-deterministically across pages so items repeat or vanish | Functional / Pagination Determinism |
 | `D15` | Case-sensitive email uniqueness | `POST /auth/register` treats `Alice@Example.com` and `alice@example.com` as distinct accounts | Auth / Business Logic |
 | `D16` | Token valid after password change | `POST /auth/change-password` does not invalidate previously issued JWTs | OWASP API2:2023 Session Invalidation |
+| `D17` | Cancel does not restock | `POST /orders/{id}/cancel` marks order cancelled without returning quantity to product stock | Business Logic / Inventory |
+| `D18` | Invalid status filter silently ignored | `GET /orders?status=invalid` returns all orders (`200`) instead of `422` | Input Validation / Query Logic |
+| `D19` | Float rounding error in order total | `POST /orders` converts `price_cents` to float dollars, losing 1 cent on e.g. `1999 * 3` (`5996` vs `5997`) | Business Logic / Arithmetic |
+| `D20` | `X-HTTP-Method-Override` authz bypass | `DELETE /products/{id}` skips `require_admin` when `X-HTTP-Method-Override` header is present | OWASP API5:2023 Broken Function Level Authorization |
