@@ -203,26 +203,53 @@ def create_sut_app(config: SutConfig | None = None) -> FastAPI:
             payload["password_hash"] = user["password_hash"]
         return payload
 
+    @app.get("/users")
+    def list_users(user: dict[str, Any] = Depends(get_current_user)) -> list[dict[str, Any]]:
+        with db.connect() as conn:
+            rows = conn.execute(
+                "SELECT id, email, username, role, created_at FROM users ORDER BY id ASC"
+            ).fetchall()
+        out: list[dict[str, Any]] = []
+        for r in rows:
+            item: dict[str, Any] = {
+                "id": r["id"],
+                "username": r["username"],
+                "role": r["role"],
+                "created_at": r["created_at"],
+            }
+            if user["role"] == "admin" or r["id"] == user["id"]:
+                item["email"] = r["email"]
+            out.append(item)
+        return out
+
     @app.get("/products", response_model=list[ProductOut])
     def list_products(
         page: int = Query(default=1, ge=1),
         limit: int = Query(default=20, ge=1, le=100),
         category: str | None = Query(default=None),
+        min_price_cents: int | None = Query(default=None, ge=0),
+        max_price_cents: int | None = Query(default=None, ge=0),
         sort: str = Query(default="id_asc"),
     ) -> list[ProductOut]:
         offset = (page - 1) * limit
         if "D02" in cfg.defects:
             offset = (page - 1) * limit + 1
 
-        query = "SELECT * FROM products"
+        query = "SELECT * FROM products WHERE 1=1"
         params: list[Any] = []
         if category is not None:
             if "D10" in cfg.defects:
-                query += " WHERE category = ?"
+                query += " AND category = ?"
                 params.append(category)
             else:
-                query += " WHERE LOWER(category) = LOWER(?)"
+                query += " AND LOWER(category) = LOWER(?)"
                 params.append(category.strip())
+        if min_price_cents is not None:
+            query += " AND price_cents >= ?"
+            params.append(min_price_cents)
+        if max_price_cents is not None:
+            query += " AND price_cents <= ?"
+            params.append(max_price_cents)
 
         if "D14" in cfg.defects:
             query += f" ORDER BY category ASC, ((id * 7 + {int(page)} * 3) % 11) ASC"
