@@ -7,10 +7,11 @@ import os
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
-DEFECT_IDS = [f"D{i:02d}" for i in range(1, 21)]
+DEFECT_IDS = [f"D{i:02d}" for i in range(1, 25)]
 
 
 def _parse_junit_failures(junit_path: Path) -> tuple[int, int, list[str]]:
@@ -35,7 +36,8 @@ def run_matrix(repo_root: Path) -> dict[str, Any]:
     results: list[dict[str, Any]] = []
 
     targets = ["CLEAN"] + DEFECT_IDS
-    for target in targets:
+
+    def _run_one(target: str) -> dict[str, Any]:
         junit_file = reports_dir / f"junit_{target}.xml"
         env = os.environ.copy()
         env["SUT_DEFECTS"] = "" if target == "CLEAN" else target
@@ -51,16 +53,17 @@ def run_matrix(repo_root: Path) -> dict[str, Any]:
         ]
         proc = subprocess.run(cmd, cwd=repo_root, env=env, capture_output=True, text=True)
         total, fail_count, failed_tests = _parse_junit_failures(junit_file)
-        results.append(
-            {
-                "target": target,
-                "exit_code": proc.returncode,
-                "total_tests": total,
-                "failed_count": fail_count,
-                "detected": fail_count > 0 if target != "CLEAN" else fail_count == 0,
-                "failed_tests": failed_tests,
-            }
-        )
+        return {
+            "target": target,
+            "exit_code": proc.returncode,
+            "total_tests": total,
+            "failed_count": fail_count,
+            "detected": fail_count > 0 if target != "CLEAN" else fail_count == 0,
+            "failed_tests": failed_tests,
+        }
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        results = list(pool.map(_run_one, targets))
 
     out_json = reports_dir / "defect_detection_matrix.json"
     out_json.write_text(json.dumps({"results": results}, indent=2), encoding="utf-8")

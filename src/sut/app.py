@@ -217,7 +217,7 @@ def create_sut_app(config: SutConfig | None = None) -> FastAPI:
                 "role": r["role"],
                 "created_at": r["created_at"],
             }
-            if user["role"] == "admin" or r["id"] == user["id"]:
+            if "D24" in cfg.defects or user["role"] == "admin" or r["id"] == user["id"]:
                 item["email"] = r["email"]
             out.append(item)
         return out
@@ -248,7 +248,8 @@ def create_sut_app(config: SutConfig | None = None) -> FastAPI:
             query += " AND price_cents >= ?"
             params.append(min_price_cents)
         if max_price_cents is not None:
-            query += " AND price_cents <= ?"
+            op = "<" if "D22" in cfg.defects else "<="
+            query += f" AND price_cents {op} ?"
             params.append(max_price_cents)
 
         if "D14" in cfg.defects:
@@ -388,6 +389,8 @@ def create_sut_app(config: SutConfig | None = None) -> FastAPI:
                 if "D19" in cfg.defects
                 else prod["price_cents"] * body.quantity
             )
+            if "D23" in cfg.defects and total % 2 == 1:
+                total -= 1
                 cur = conn.execute(
                     "INSERT INTO orders (user_id, product_id, quantity, total_cents, status, created_at) "
                     "VALUES (?, ?, ?, ?, 'confirmed', ?)",
@@ -415,6 +418,8 @@ def create_sut_app(config: SutConfig | None = None) -> FastAPI:
                 if "D19" in cfg.defects
                 else prod["price_cents"] * body.quantity
             )
+            if "D23" in cfg.defects and total % 2 == 1:
+                total -= 1
             cur = conn.execute(
                 "INSERT INTO orders (user_id, product_id, quantity, total_cents, status, created_at) "
                 "VALUES (?, ?, ?, ?, 'confirmed', ?)",
@@ -484,6 +489,11 @@ def create_sut_app(config: SutConfig | None = None) -> FastAPI:
             if row["user_id"] != user["id"] and user["role"] != "admin":
                 raise HTTPException(status_code=403, detail="Not authorized to cancel this order")
             if row["status"] == "cancelled":
+                if "D21" in cfg.defects:
+                    conn.execute(
+                        "UPDATE products SET stock = stock + ? WHERE id = ?",
+                        (row["quantity"], row["product_id"]),
+                    )
                 return OrderOut(**dict(row))
             conn.execute("UPDATE orders SET status = 'cancelled' WHERE id = ?", (order_id,))
             if "D17" not in cfg.defects:
