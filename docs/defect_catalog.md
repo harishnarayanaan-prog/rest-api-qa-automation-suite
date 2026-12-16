@@ -26,3 +26,7 @@ Each defect is toggled independently via `SUT_DEFECTS=Dxx` (comma-separated). **
 | `D18` | Invalid status filter silently ignored | `GET /orders?status=invalid` returns all orders (`200`) instead of `422` | Input Validation / Query Logic |
 | `D19` | Float rounding error in order total | `POST /orders` converts `price_cents` to float dollars, losing 1 cent on e.g. `1999 * 3` (`5996` vs `5997`) | Business Logic / Arithmetic |
 | `D20` | `X-HTTP-Method-Override` authz bypass | `DELETE /products/{id}` skips `require_admin` when `X-HTTP-Method-Override` header is present | OWASP API5:2023 Broken Function Level Authorization |
+| `D21` | Repeated cancel restocks again | `POST /orders/{id}/cancel` increments product stock even when order status is already `cancelled` | Business-logic state-transition / stock conservation |
+| `D22` | Exclusive upper price filter | `GET /products?max_price_cents=...` uses `<` instead of `<=`, excluding boundary items | Off-by-one filter predicate |
+| `D23` | Order total half-down rounding | `POST /orders` subtracts 1 cent on odd cent totals (simulating half-down vs `ROUND_HALF_UP`) | Financial arithmetic / rounding drift |
+| `D24` | User list exposes emails | `GET /users` includes `email` for all users even when caller is not `admin` | OWASP API3:2023 Excessive Data Exposure |
