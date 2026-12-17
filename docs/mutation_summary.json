@@ -1,0 +1,44 @@
+{
+  "dev_before": {
+    "manifest_sha256": "30227a809db2325f14318deb964bee914d57a8b52f0b4f6535c794970f7a91d3",
+    "total_in_split": 80,
+    "completed": 80,
+    "killed": 64,
+    "survived": 16,
+    "timeout": 0,
+    "denominator_killed_plus_survived": 80,
+    "mutation_score": 0.8,
+    "wilson_95_ci": [
+      0.6995,
+      0.873
+    ]
+  },
+  "dev_after": {
+    "manifest_sha256": "30227a809db2325f14318deb964bee914d57a8b52f0b4f6535c794970f7a91d3",
+    "total_in_split": 80,
+    "completed": 80,
+    "killed": 72,
+    "survived": 2,
+    "timeout": 6,
+    "denominator_killed_plus_survived": 74,
+    "mutation_score": 0.973,
+    "wilson_95_ci": [
+      0.9067,
+      0.9926
+    ]
+  },
+  "heldout": {
+    "manifest_sha256": "30227a809db2325f14318deb964bee914d57a8b52f0b4f6535c794970f7a91d3",
+    "total_in_split": 80,
+    "completed": 80,
+    "killed": 55,
+    "survived": 25,
+    "timeout": 0,
+    "denominator_killed_plus_survived": 80,
+    "mutation_score": 0.6875,
+    "wilson_95_ci": [
+      0.5793,
+      0.7785
+    ]
+  }
+}
